@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Circle, MapContainer, Marker, Polyline, Popup, TileLayer } from 'react-leaflet';
@@ -123,7 +123,7 @@ export function DisasterMap({
 
           {showDisasters &&
             disasters.map((d) => (
-              <div key={d.id}>
+              <Fragment key={d.id}>
                 <Circle
                   center={[d.latitude, d.longitude]}
                   radius={d.affectedRadius * 1000}
@@ -147,7 +147,7 @@ export function DisasterMap({
                     </div>
                   </Popup>
                 </Marker>
-              </div>
+              </Fragment>
             ))}
 
           {showAreas &&

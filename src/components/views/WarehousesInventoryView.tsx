@@ -31,6 +31,11 @@ export function WarehousesInventoryView({
   const [whFilter, setWhFilter] = useState<string>('ALL');
   const [shortageOnly, setShortageOnly] = useState(false);
   const [invWarehouseId, setInvWarehouseId] = useState(warehouses[0]?.id || '');
+  const effectiveWhFilter =
+    whFilter === 'ALL' || warehouses.some((w) => w.id === whFilter) ? whFilter : 'ALL';
+  const effectiveInvWarehouseId = warehouses.some((w) => w.id === invWarehouseId)
+    ? invWarehouseId
+    : warehouses[0]?.id || '';
   const [supplyName, setSupplyName] = useState('Food Packets');
   const [category, setCategory] = useState('Food');
   const [qtyAvail, setQtyAvail] = useState('500');
@@ -67,7 +72,7 @@ export function WarehousesInventoryView({
     setFeedback(null);
     try {
       await api.upsertInventory({
-        warehouseId: invWarehouseId || warehouses[0]?.id,
+        warehouseId: effectiveInvWarehouseId,
         supplyName,
         category,
         quantityAvailable: Number(qtyAvail),
@@ -225,7 +230,7 @@ export function WarehousesInventoryView({
 
   // ---------------- INVENTORY MANAGEMENT ----------------
   const filteredInventory = inventory.filter((item) => {
-    if (whFilter !== 'ALL' && item.warehouseId !== whFilter) return false;
+    if (effectiveWhFilter !== 'ALL' && item.warehouseId !== effectiveWhFilter) return false;
     if (shortageOnly && item.quantityAvailable >= item.minimumStock) return false;
     return true;
   });
@@ -255,7 +260,7 @@ export function WarehousesInventoryView({
             <label className="block text-xs font-medium text-slate-700">Warehouse</label>
             <select
               required
-              value={invWarehouseId || warehouses[0]?.id || ''}
+              value={effectiveInvWarehouseId}
               onChange={(e) => setInvWarehouseId(e.target.value)}
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             >
@@ -340,7 +345,7 @@ export function WarehousesInventoryView({
 
           <div className="flex flex-wrap items-center gap-3">
             <select
-              value={whFilter}
+              value={effectiveWhFilter}
               onChange={(e) => setWhFilter(e.target.value)}
               className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
             >

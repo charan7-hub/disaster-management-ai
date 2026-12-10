@@ -115,6 +115,9 @@ export function computeDeterministicRouteRisk(params: {
   };
 }
 
+const osrmCache = new Map<string, { expiresAt: number; result: RouteCalculationResponse }>();
+const OSRM_CACHE_TTL_MS = 300_000;
+
 export async function calculateOsrmRoutes(params: {
   origin: { lat: number; lon: number };
   destination: { lat: number; lon: number };
@@ -123,6 +126,15 @@ export async function calculateOsrmRoutes(params: {
 }): Promise<RouteCalculationResponse> {
   const baseUrl = (process.env.OSRM_BASE_URL || 'https://router.project-osrm.org').replace(/\/$/, '');
   const weatherRisk = params.weatherRisk || 'MODERATE';
+  const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
+
+  const cacheKey = `${params.origin.lat.toFixed(4)},${params.origin.lon.toFixed(4)}->${params.destination.lat.toFixed(4)},${params.destination.lon.toFixed(4)}|${weatherRisk}|${params.disaster?.id || 'none'}`;
+  if (!isTest) {
+    const cached = osrmCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.result;
+    }
+  }
 
   const url =
     `${baseUrl}/route/v1/driving/` +
@@ -131,7 +143,7 @@ export async function calculateOsrmRoutes(params: {
 
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 7000);
+    const timeout = setTimeout(() => controller.abort(), 3500);
     const res = await fetch(url, {
       signal: controller.signal,
       headers: { Accept: 'application/json' },
@@ -183,11 +195,20 @@ export async function calculateOsrmRoutes(params: {
 
     candidates.sort((a, b) => a.riskScore - b.riskScore || a.estimatedDurationMin - b.estimatedDurationMin);
 
-    return {
+    const output: RouteCalculationResponse = {
       selectedRoute: candidates[0],
       alternatives: candidates,
       osrmUnavailable: false,
     };
+
+    if (!isTest) {
+      osrmCache.set(cacheKey, {
+        expiresAt: Date.now() + OSRM_CACHE_TTL_MS,
+        result: output,
+      });
+    }
+
+    return output;
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : 'OSRM routing request failed';
     const straightKm = haversineDistanceKm(

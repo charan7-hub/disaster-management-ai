@@ -46,6 +46,12 @@ export function RequestsOrdersView({
   // New Request form
   const [disasterId, setDisasterId] = useState(disasters[0]?.id || '');
   const [areaId, setAreaId] = useState(affectedAreas[0]?.id || '');
+  const effectiveDisasterId = disasters.some((d) => d.id === disasterId)
+    ? disasterId
+    : disasters[0]?.id || '';
+  const effectiveAreaId = affectedAreas.some((a) => a.id === areaId)
+    ? areaId
+    : affectedAreas[0]?.id || '';
   const [population, setPopulation] = useState('500');
   const [priority, setPriority] = useState<PriorityLevel>('HIGH');
   const [notes, setNotes] = useState('');
@@ -77,8 +83,8 @@ export function RequestsOrdersView({
 
     try {
       await api.createRequest({
-        disasterId: disasterId || disasters[0]?.id,
-        areaId: areaId || affectedAreas[0]?.id,
+        disasterId: effectiveDisasterId,
+        areaId: effectiveAreaId,
         affectedPopulation: Number(population),
         priority,
         notes: notes || undefined,
@@ -137,7 +143,7 @@ export function RequestsOrdersView({
               <label className="block text-xs font-medium text-slate-700">Disaster Event</label>
               <select
                 required
-                value={disasterId || disasters[0]?.id || ''}
+                value={effectiveDisasterId}
                 onChange={(e) => setDisasterId(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               >
@@ -152,7 +158,7 @@ export function RequestsOrdersView({
               <label className="block text-xs font-medium text-slate-700">Affected Destination</label>
               <select
                 required
-                value={areaId || affectedAreas[0]?.id || ''}
+                value={effectiveAreaId}
                 onChange={(e) => setAreaId(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               >
@@ -319,9 +325,16 @@ export function RequestsOrdersView({
                           disabled={busyId === req.id}
                           onClick={async () => {
                             setBusyId(req.id);
-                            await api.updateRequestStatus(req.id, 'REJECTED');
-                            await onRefresh();
-                            setBusyId(null);
+                            setError(null);
+                            try {
+                              await api.updateRequestStatus(req.id, 'REJECTED');
+                              setFeedback(`Request ${req.id} marked REJECTED.`);
+                              await onRefresh();
+                            } catch (err) {
+                              setError(err instanceof Error ? err.message : 'Failed to reject request.');
+                            } finally {
+                              setBusyId(null);
+                            }
                           }}
                           className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
                         >
@@ -392,7 +405,10 @@ export function RequestsOrdersView({
         ) : (
           orders.map((order) => {
             const route = order.routes[0];
-            const chosenVehicle = selectedVehicles[order.id] || availableVehicles[0]?.id || '';
+            const savedVeh = selectedVehicles[order.id];
+            const chosenVehicle = availableVehicles.some((v) => v.id === savedVeh)
+              ? savedVeh
+              : availableVehicles[0]?.id || '';
             const isTerminal = ['DELIVERED', 'CANCELLED', 'FAILED'].includes(order.status);
 
             return (

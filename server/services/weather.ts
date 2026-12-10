@@ -60,12 +60,25 @@ export function describeWmoWeatherCode(code: number): string {
   return 'Variable conditions';
 }
 
+const weatherCache = new Map<string, { expiresAt: number; result: LiveWeatherResult }>();
+const WEATHER_CACHE_TTL_MS = 120_000;
+
 export async function fetchOpenMeteoWeather(
   locationName: string,
   latitude: number,
   longitude: number,
   persist = true,
+  bypassCache = false,
 ): Promise<LiveWeatherResult> {
+  const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
+  const cacheKey = `${latitude.toFixed(2)},${longitude.toFixed(2)}`;
+  if (!isTest && !bypassCache) {
+    const cached = weatherCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.result;
+    }
+  }
+
   const thresholds = await db.getWeatherThresholds();
   const url =
     `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(latitude)}` +
@@ -76,7 +89,7 @@ export async function fetchOpenMeteoWeather(
 
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
+    const timeout = setTimeout(() => controller.abort(), 4500);
     const response = await fetch(url, {
       signal: controller.signal,
       headers: { Accept: 'application/json' },
@@ -151,13 +164,22 @@ export async function fetchOpenMeteoWeather(
       };
     });
 
-    return {
+    const finalResult: LiveWeatherResult = {
       observed,
       hourlyForecast,
       source: 'Open-Meteo API',
       fetchedAt: new Date().toISOString(),
       isStale: false,
     };
+
+    if (!isTest) {
+      weatherCache.set(cacheKey, {
+        expiresAt: Date.now() + WEATHER_CACHE_TTL_MS,
+        result: finalResult,
+      });
+    }
+
+    return finalResult;
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Open-Meteo API unavailable';
     const existing = await db.listWeatherRecords(30);

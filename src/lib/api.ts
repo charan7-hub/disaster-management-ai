@@ -95,6 +95,23 @@ export const api = {
 
   me: () => request<{ user: PublicUser }>('/api/auth/me'),
 
+  workspaceBootstrap: () =>
+    request<{
+      mapConfig: { tileUrl: string; attribution: string; osrmBaseUrl: string };
+      summary: DashboardSummary;
+      disasters: DisasterEventRecord[];
+      affectedAreas: AffectedAreaRecord[];
+      requests: ReliefRequestRecord[];
+      warehouses: WarehouseRecord[];
+      inventory: InventoryRecord[];
+      vehicles: VehicleRecord[];
+      orders: ReliefOrderRecord[];
+      weatherRecords: WeatherRecordItem[];
+      thresholds: WeatherThresholds;
+      executions: AgentExecutionRecord[];
+      notifications: NotificationRecord[];
+    }>('/api/workspace/bootstrap'),
+
   dashboardSummary: () => request<DashboardSummary>('/api/dashboard/summary'),
 
   analytics: () =>

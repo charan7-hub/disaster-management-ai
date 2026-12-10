@@ -47,6 +47,12 @@ export function FleetRoutesView({
   // Route optimiser state
   const [routeWarehouseId, setRouteWarehouseId] = useState(warehouses[0]?.id || '');
   const [routeAreaId, setRouteAreaId] = useState(affectedAreas[0]?.id || '');
+  const effectiveRouteWarehouseId = warehouses.some((w) => w.id === routeWarehouseId)
+    ? routeWarehouseId
+    : warehouses[0]?.id || '';
+  const effectiveRouteAreaId = affectedAreas.some((a) => a.id === routeAreaId)
+    ? routeAreaId
+    : affectedAreas[0]?.id || '';
   const [routeResult, setRouteResult] = useState<Awaited<ReturnType<typeof api.optimiseRoute>> | null>(null);
 
   async function handleCreateVehicle(e: FormEvent) {
@@ -127,8 +133,8 @@ export function FleetRoutesView({
     setFeedback(null);
     try {
       const res = await api.optimiseRoute({
-        warehouseId: routeWarehouseId || warehouses[0]?.id,
-        areaId: routeAreaId || affectedAreas[0]?.id,
+        warehouseId: effectiveRouteWarehouseId,
+        areaId: effectiveRouteAreaId,
       });
       setRouteResult(res);
       setFeedback(
@@ -274,9 +280,18 @@ export function FleetRoutesView({
                       <td className="px-4 py-3">
                         <select
                           value={v.status}
+                          disabled={busy}
                           onChange={async (e) => {
-                            await api.updateVehicle(v.id, { status: e.target.value as VehicleStatus });
-                            await onRefresh();
+                            setBusy(true);
+                            setError(null);
+                            try {
+                              await api.updateVehicle(v.id, { status: e.target.value as VehicleStatus });
+                              await onRefresh();
+                            } catch (err) {
+                              setError(err instanceof Error ? err.message : 'Failed to update vehicle status.');
+                            } finally {
+                              setBusy(false);
+                            }
                           }}
                           className="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
                         >
@@ -365,7 +380,7 @@ export function FleetRoutesView({
             <label className="block text-xs font-medium text-slate-700">Origin Warehouse</label>
             <select
               required
-              value={routeWarehouseId || warehouses[0]?.id || ''}
+              value={effectiveRouteWarehouseId}
               onChange={(e) => setRouteWarehouseId(e.target.value)}
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             >
@@ -380,7 +395,7 @@ export function FleetRoutesView({
             <label className="block text-xs font-medium text-slate-700">Destination Village</label>
             <select
               required
-              value={routeAreaId || affectedAreas[0]?.id || ''}
+              value={effectiveRouteAreaId}
               onChange={(e) => setRouteAreaId(e.target.value)}
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             >

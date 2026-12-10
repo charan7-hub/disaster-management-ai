@@ -109,15 +109,24 @@ function withLock<T>(fn: () => Promise<T>): Promise<T> {
   return next;
 }
 
+let cachedPath: string | null = null;
+let cachedData: LocalDbSchema | null = null;
+
 function readLocalDb(): LocalDbSchema {
   const filePath = getLocalStorePath();
+  if (cachedPath === filePath && cachedData) {
+    return cachedData;
+  }
   if (!fs.existsSync(filePath)) {
-    return emptyLocalDb();
+    cachedPath = filePath;
+    cachedData = emptyLocalDb();
+    return cachedData;
   }
   try {
     const raw = fs.readFileSync(filePath, 'utf8');
     const parsed = JSON.parse(raw) as Partial<LocalDbSchema>;
-    return {
+    cachedPath = filePath;
+    cachedData = {
       ...emptyLocalDb(),
       ...parsed,
       weatherThresholds: {
@@ -125,13 +134,18 @@ function readLocalDb(): LocalDbSchema {
         ...(parsed.weatherThresholds || {}),
       },
     };
+    return cachedData;
   } catch {
-    return emptyLocalDb();
+    cachedPath = filePath;
+    cachedData = emptyLocalDb();
+    return cachedData;
   }
 }
 
 function writeLocalDb(data: LocalDbSchema): void {
   const filePath = getLocalStorePath();
+  cachedPath = filePath;
+  cachedData = data;
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const tempPath = `${filePath}.${crypto.randomUUID()}.tmp`;
   fs.writeFileSync(tempPath, JSON.stringify(data, null, 2), 'utf8');
@@ -1842,6 +1856,66 @@ export const db = {
       agentSuccessCount: executions.filter((e) => e.status === 'COMPLETED').length,
       agentFailureCount: executions.filter((e) => e.status === 'FAILED').length,
       databaseMode: this.getMode(),
+    };
+  },
+
+  async getWorkspaceBootstrap(userId?: string) {
+    const [
+      disasters,
+      affectedAreas,
+      requests,
+      warehouses,
+      inventory,
+      vehicles,
+      orders,
+      weatherRecords,
+      thresholds,
+      executions,
+      notifications,
+    ] = await Promise.all([
+      this.listDisasters(),
+      this.listAffectedAreas(),
+      this.listReliefRequests(),
+      this.listWarehouses(),
+      this.listInventory(),
+      this.listVehicles(),
+      this.listReliefOrders(),
+      this.listWeatherRecords(50),
+      this.getWeatherThresholds(),
+      this.listAgentExecutions(100),
+      this.listNotifications(userId),
+    ]);
+
+    const summary: DashboardSummary = {
+      activeDisasters: disasters.filter((d) => d.status === 'ACTIVE').length,
+      affectedVillages: affectedAreas.length,
+      emergencyRequests: requests.filter((r) => r.status !== 'COMPLETED' && r.status !== 'REJECTED').length,
+      pendingOrders: orders.filter(
+        (o) => !['DELIVERED', 'CANCELLED', 'FAILED'].includes(o.status),
+      ).length,
+      availableVehicles: vehicles.filter((v) => v.status === 'AVAILABLE').length,
+      vehiclesInTransit: vehicles.filter((v) => v.status === 'IN_TRANSIT').length,
+      totalWarehouseStock: inventory.reduce((sum, item) => sum + item.quantityAvailable, 0),
+      criticalShortages: inventory.filter((item) => item.quantityAvailable < item.minimumStock).length,
+      completedDeliveries: orders.filter((o) => o.status === 'DELIVERED').length,
+      agentSuccessCount: executions.filter((e) => e.status === 'COMPLETED').length,
+      agentFailureCount: executions.filter((e) => e.status === 'FAILED').length,
+      databaseMode: this.getMode(),
+    };
+
+    return {
+      summary,
+      disasters,
+      affectedAreas,
+      requests,
+      warehouses,
+      inventory,
+      vehicles,
+      orders,
+      weatherRecords,
+      thresholds,
+      executions,
+      notifications,
     };
   },
 

@@ -432,6 +432,20 @@ describe('RESQNET AI End-to-End Platform & Security Tests', () => {
     expect(vdRes.body.rows.length).toBeGreaterThan(0);
     expect(vdRes.body.rows[0].roadDistanceKm).toBeGreaterThan(0);
 
+    const bootRes = await request(app)
+      .get('/api/workspace/bootstrap')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(bootRes.status).toBe(200);
+    expect(bootRes.body.mapConfig.attribution).toContain('OpenStreetMap');
+    expect(bootRes.body.summary.activeDisasters).toBeGreaterThan(0);
+    expect(bootRes.body.disasters.length).toBeGreaterThan(0);
+    expect(bootRes.body.affectedAreas.length).toBeGreaterThan(0);
+    expect(bootRes.body.warehouses.length).toBeGreaterThan(0);
+    expect(bootRes.body.inventory.length).toBeGreaterThan(0);
+    expect(bootRes.body.vehicles.length).toBeGreaterThan(0);
+    expect(bootRes.body.orders.length).toBeGreaterThan(0);
+    expect(bootRes.body.executions.length).toBeGreaterThan(0);
+
     fetchSpy.mockRestore();
   });
 });

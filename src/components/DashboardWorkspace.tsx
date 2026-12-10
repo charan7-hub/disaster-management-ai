@@ -101,43 +101,20 @@ export function DashboardWorkspace({ currentUser, onLogout }: DashboardWorkspace
   const refreshAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [
-        mapCfg,
-        sum,
-        disRes,
-        reqRes,
-        whRes,
-        vehRes,
-        ordRes,
-        wxRes,
-        agtRes,
-        ntfRes,
-      ] = await Promise.all([
-        api.mapConfig(),
-        api.dashboardSummary(),
-        api.disasters(),
-        api.requests(),
-        api.warehouses(),
-        api.vehicles(),
-        api.orders(),
-        api.weatherRecords(),
-        api.agentExecutions(),
-        api.notifications(),
-      ]);
-
-      setTileUrl(mapCfg.tileUrl);
-      setSummary(sum);
-      setDisasters(disRes.disasters);
-      setAffectedAreas(disRes.affectedAreas);
-      setRequests(reqRes.requests);
-      setWarehouses(whRes.warehouses);
-      setInventory(whRes.inventory);
-      setVehicles(vehRes.vehicles);
-      setOrders(ordRes.orders);
-      setWeatherRecords(wxRes.records);
-      setThresholds(wxRes.thresholds);
-      setExecutions(agtRes.executions);
-      setNotifications(ntfRes.notifications);
+      const boot = await api.workspaceBootstrap();
+      setTileUrl(boot.mapConfig.tileUrl);
+      setSummary(boot.summary);
+      setDisasters(boot.disasters);
+      setAffectedAreas(boot.affectedAreas);
+      setRequests(boot.requests);
+      setWarehouses(boot.warehouses);
+      setInventory(boot.inventory);
+      setVehicles(boot.vehicles);
+      setOrders(boot.orders);
+      setWeatherRecords(boot.weatherRecords);
+      setThresholds(boot.thresholds);
+      setExecutions(boot.executions);
+      setNotifications(boot.notifications);
     } finally {
       setLoading(false);
     }

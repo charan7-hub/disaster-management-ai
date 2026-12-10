@@ -52,6 +52,9 @@ export function DisastersWeatherView({
 
   // Affected Area form state
   const [aDisasterId, setADisasterId] = useState(disasters[0]?.id || '');
+  const effectiveADisasterId = disasters.some((d) => d.id === aDisasterId)
+    ? aDisasterId
+    : disasters[0]?.id || '';
   const [aName, setAName] = useState('');
   const [aPop, setAPop] = useState('500');
   const [aPriority, setAPriority] = useState<PriorityLevel>('HIGH');
@@ -100,7 +103,7 @@ export function DisastersWeatherView({
     setFeedback(null);
     try {
       await api.createArea({
-        disasterId: aDisasterId || disasters[0]?.id,
+        disasterId: effectiveADisasterId,
         areaName: aName,
         population: Number(aPop),
         priority: aPriority,
@@ -277,7 +280,7 @@ export function DisastersWeatherView({
                 <label className="block text-xs font-medium text-slate-700">Linked Disaster</label>
                 <select
                   required
-                  value={aDisasterId || disasters[0]?.id || ''}
+                  value={effectiveADisasterId}
                   onChange={(e) => setADisasterId(e.target.value)}
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 >
@@ -406,9 +409,18 @@ export function DisastersWeatherView({
                     <td className="px-5 py-3 text-right">
                       <select
                         value={d.status}
+                        disabled={busy}
                         onChange={async (e) => {
-                          await api.updateDisasterStatus(d.id, e.target.value as 'ACTIVE' | 'CONTAINED' | 'RESOLVED');
-                          await onRefresh();
+                          setBusy(true);
+                          setError(null);
+                          try {
+                            await api.updateDisasterStatus(d.id, e.target.value as 'ACTIVE' | 'CONTAINED' | 'RESOLVED');
+                            await onRefresh();
+                          } catch (err) {
+                            setError(err instanceof Error ? err.message : 'Failed to update disaster status.');
+                          } finally {
+                            setBusy(false);
+                          }
                         }}
                         className="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
                       >

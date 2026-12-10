@@ -1,10 +1,10 @@
 import { db } from '../store.js';
 import { runWeatherAndDisasterAgent } from './weatherAgent.js';
-import { runDemandAssessmentAgent } from './demandAgent.js';
+import { calculateDeterministicDemand, runDemandAssessmentAgent } from './demandAgent.js';
 import { runInventoryAndWarehouseAgent } from './inventoryAgent.js';
 import { runFleetAndRouteAgent } from './fleetRouteAgent.js';
 import { generateStructuredAgentJson, isGeminiConfigured, Type } from '../services/gemini.js';
-import type { ReliefOrderRecord } from '../../src/types/resqnet.js';
+import type { ReliefOrderRecord, RequestedSupplyItem } from '../../src/types/resqnet.js';
 
 export interface OrchestrationResult {
   proposedOrder: ReliefOrderRecord;
@@ -43,17 +43,22 @@ export async function runLogisticsOrchestrator(params: {
   await db.updateReliefRequestStatus(request.id, 'ANALYSING');
 
   try {
-    // Step 1: Weather & Disaster Intelligence Agent
-    const weatherReport = await runWeatherAndDisasterAgent({ disaster, area });
+    // Compute deterministic supply quantities upfront so Agents 1, 2, and 3 execute concurrently
+    const effectivePop = request.affectedPopulation || area.population;
+    const baseline = calculateDeterministicDemand(effectivePop, request.priority);
+    const mergedMap = new Map<string, RequestedSupplyItem>();
+    for (const item of baseline) mergedMap.set(item.supplyName.toLowerCase(), { ...item });
+    for (const reqItem of request.requestedSupplies) {
+      if (reqItem.quantity > 0) mergedMap.set(reqItem.supplyName.toLowerCase(), { ...reqItem });
+    }
+    const requiredSupplies = Array.from(mergedMap.values());
 
-    // Step 2: Demand & Needs Assessment Agent
-    const demandReport = await runDemandAssessmentAgent({ request, area });
-
-    // Step 3: Inventory & Warehouse Agent
-    const inventoryReport = await runInventoryAndWarehouseAgent({
-      area,
-      requiredSupplies: demandReport.recommendedOrderQuantities,
-    });
+    // Step 1-3 in parallel: Weather & Disaster, Demand & Needs, Inventory & Warehouse
+    const [weatherReport, demandReport, inventoryReport] = await Promise.all([
+      runWeatherAndDisasterAgent({ disaster, area }),
+      runDemandAssessmentAgent({ request, area }),
+      runInventoryAndWarehouseAgent({ area, requiredSupplies }),
+    ]);
 
     const totalAllocatedUnits = inventoryReport.selectedEvaluation.matchedItems.reduce(
       (sum, m) => sum + m.allocatedQty,
@@ -81,7 +86,7 @@ export async function runLogisticsOrchestrator(params: {
     if (isGeminiConfigured()) {
       const synth = await generateStructuredAgentJson<{ executiveSummary: string }>({
         systemInstruction:
-          'You are the RESQNET Central Logistics Orchestrator. Synthesize the 4 agent outputs into a crisp, actionable proposed relief order briefing for a human disaster coordinator. Emphasize that human approval is required before inventory reservation or vehicle dispatch.',
+          'You are the RESQNET Central Logistics Orchestrator. Synthesize the 4 agent outputs into a crisp 2-sentence operational briefing for a human disaster coordinator. Emphasize that human approval is required before inventory reservation or vehicle dispatch.',
         prompt: JSON.stringify({
           area: area.areaName,
           weatherRisk: weatherReport.observedWeather.riskLevel,
@@ -108,7 +113,7 @@ export async function runLogisticsOrchestrator(params: {
           required: ['executiveSummary'],
         },
       });
-      executiveSummary = synth.executiveSummary;
+      executiveSummary = synth.executiveSummary.slice(0, 8000);
     }
 
     const etaDate = new Date(
@@ -124,7 +129,7 @@ export async function runLogisticsOrchestrator(params: {
       vehicleId: null, // Assigned only after human approval + inventory reservation
       priority: weatherReport.recommendedPriority,
       status: 'AWAITING_APPROVAL',
-      aiRecommendation: executiveSummary,
+      aiRecommendation: executiveSummary.slice(0, 8000),
       estimatedArrival: etaDate,
       items: inventoryReport.selectedEvaluation.matchedItems.map((m) => ({
         inventoryId: m.inventoryId,

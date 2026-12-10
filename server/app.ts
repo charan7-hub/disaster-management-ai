@@ -231,20 +231,26 @@ export function createApp(): Express {
   });
 
   // ---------------- DASHBOARD & ANALYTICS ----------------
+  app.get('/api/workspace/bootstrap', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    const data = await db.getWorkspaceBootstrap(req.currentUser?.id);
+    res.json({
+      mapConfig: {
+        tileUrl: process.env.OSM_TILE_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+        attribution: '© OpenStreetMap contributors',
+        osrmBaseUrl: process.env.OSRM_BASE_URL || 'https://router.project-osrm.org',
+      },
+      ...data,
+    });
+  });
+
   app.get('/api/dashboard/summary', requireAuth, async (_req: Request, res: Response) => {
     const summary = await db.getDashboardSummary();
     res.json(summary);
   });
 
   app.get('/api/analytics', requireAuth, async (_req: Request, res: Response) => {
-    const [summary, requests, orders, inventory, executions, weather] = await Promise.all([
-      db.getDashboardSummary(),
-      db.listReliefRequests(),
-      db.listReliefOrders(),
-      db.listInventory(),
-      db.listAgentExecutions(100),
-      db.listWeatherRecords(30),
-    ]);
+    const boot = await db.getWorkspaceBootstrap();
+    const { summary, requests, orders, inventory, executions, weatherRecords } = boot;
 
     const requestsByPriority = PRIORITY_LEVELS.map((p) => ({
       priority: p,
@@ -288,7 +294,7 @@ export function createApp(): Express {
         failures: vals.failures,
         avgMs: vals.runs > 0 ? Math.round(vals.totalMs / vals.runs) : 0,
       })),
-      recentWeatherCount: weather.length,
+      recentWeatherCount: weatherRecords.length,
     });
   });
 
@@ -417,6 +423,7 @@ export function createApp(): Express {
       parsed.data.locationName,
       parsed.data.latitude,
       parsed.data.longitude,
+      true,
       true,
     );
     res.json(result);

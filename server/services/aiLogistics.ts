@@ -109,9 +109,9 @@ export async function runAiShortestRouteMatrix(params: {
       }
     }
 
-    // Sort by combined straight-line + delivery distance and run OSRM pickup route on top 6 combinations
+    // Sort by combined straight-line + delivery distance and run OSRM pickup route on top 4 combinations
     rawPairs.sort((a, b) => a.straightPickupKm + a.whRoute.distanceKm - (b.straightPickupKm + b.whRoute.distanceKm));
-    const topPairs = rawPairs.slice(0, 6);
+    const topPairs = rawPairs.slice(0, 4);
 
     const candidates: DistanceMatrixCandidate[] = await Promise.all(
       topPairs.map(async (pair) => {

@@ -38,11 +38,16 @@ export function AiLogisticsSuiteView({
 
   // Tool 1: Shortest Distance Matrix state
   const [sdAreaId, setSdAreaId] = useState(affectedAreas[0]?.id || '');
+  const effectiveSdAreaId = affectedAreas.some((a) => a.id === sdAreaId)
+    ? sdAreaId
+    : affectedAreas[0]?.id || '';
   const [sdResult, setSdResult] = useState<Awaited<ReturnType<typeof api.aiShortestDistance>> | null>(null);
   const [selectedLegMode, setSelectedLegMode] = useState<'delivery' | 'pickup'>('delivery');
 
   // Tool 2: AI Stock Calculator state
   const [scAreaId, setScAreaId] = useState(affectedAreas[0]?.id || '');
+  const effectiveScAreaId =
+    scAreaId === '' || affectedAreas.some((a) => a.id === scAreaId) ? scAreaId : '';
   const [scCustomPop, setScCustomPop] = useState('1200');
   const [scDays, setScDays] = useState('3');
   const [scPriority, setScPriority] = useState<PriorityLevel>('CRITICAL');
@@ -51,6 +56,8 @@ export function AiLogisticsSuiteView({
 
   // Tool 3: AI Vehicle-to-Warehouse Distance state
   const [vdWarehouseId, setVdWarehouseId] = useState<string>('');
+  const effectiveVdWarehouseId =
+    vdWarehouseId === '' || warehouses.some((w) => w.id === vdWarehouseId) ? vdWarehouseId : '';
   const [vdResult, setVdResult] = useState<Awaited<ReturnType<typeof api.aiVehicleDistance>> | null>(null);
 
   async function handleRunShortestDistance(e: FormEvent) {
@@ -58,7 +65,7 @@ export function AiLogisticsSuiteView({
     setBusy(true);
     setError(null);
     try {
-      const targetId = sdAreaId || affectedAreas[0]?.id;
+      const targetId = effectiveSdAreaId;
       if (!targetId) throw new Error('Please register an affected village first.');
       const res = await api.aiShortestDistance({ areaId: targetId });
       setSdResult(res);
@@ -76,8 +83,8 @@ export function AiLogisticsSuiteView({
     setError(null);
     try {
       const res = await api.aiStockCalculator({
-        areaId: scAreaId || undefined,
-        population: scAreaId ? undefined : Number(scCustomPop),
+        areaId: effectiveScAreaId || undefined,
+        population: effectiveScAreaId ? undefined : Number(scCustomPop),
         durationDays: Number(scDays),
         priority: scPriority,
         disasterType: scDisasterType,
@@ -96,7 +103,7 @@ export function AiLogisticsSuiteView({
     setBusy(true);
     setError(null);
     try {
-      const res = await api.aiVehicleDistance({ warehouseId: vdWarehouseId || undefined });
+      const res = await api.aiVehicleDistance({ warehouseId: effectiveVdWarehouseId || undefined });
       setVdResult(res);
       await onRefresh();
     } catch (err) {
@@ -183,7 +190,7 @@ export function AiLogisticsSuiteView({
                 <label className="block text-xs font-medium text-slate-700">Target Affected Village / Zone</label>
                 <select
                   required
-                  value={sdAreaId || affectedAreas[0]?.id || ''}
+                  value={effectiveSdAreaId}
                   onChange={(e) => setSdAreaId(e.target.value)}
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 >
@@ -347,7 +354,7 @@ export function AiLogisticsSuiteView({
               <div className="lg:col-span-2">
                 <label className="block text-xs font-medium text-slate-700">Target Area (or Custom Population)</label>
                 <select
-                  value={scAreaId}
+                  value={effectiveScAreaId}
                   onChange={(e) => setScAreaId(e.target.value)}
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 >
@@ -359,7 +366,7 @@ export function AiLogisticsSuiteView({
                   ))}
                 </select>
               </div>
-              {!scAreaId && (
+              {!effectiveScAreaId && (
                 <div>
                   <label className="block text-xs font-medium text-slate-700">Population</label>
                   <input
@@ -502,7 +509,7 @@ export function AiLogisticsSuiteView({
               <div className="sm:col-span-2">
                 <label className="block text-xs font-medium text-slate-700">Target Supply Depot</label>
                 <select
-                  value={vdWarehouseId}
+                  value={effectiveVdWarehouseId}
                   onChange={(e) => setVdWarehouseId(e.target.value)}
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 >
