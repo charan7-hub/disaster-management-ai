@@ -1,11 +1,14 @@
 import { useState, type FormEvent } from 'react';
 import { CloudRain, MapPin, Plus, RefreshCw, ShieldAlert, Thermometer, Wind } from 'lucide-react';
 import { api } from '../../lib/api';
+import { CoordinatePickerControl } from '../CoordinatePickerControl';
 import type {
   AffectedAreaRecord,
   DisasterEventRecord,
   PriorityLevel,
+  ReliefOrderRecord,
   SeverityLevel,
+  VehicleRecord,
   WarehouseRecord,
   WeatherRecordItem,
   WeatherThresholds,
@@ -16,6 +19,9 @@ interface DisastersWeatherViewProps {
   disasters: DisasterEventRecord[];
   affectedAreas: AffectedAreaRecord[];
   warehouses: WarehouseRecord[];
+  vehicles: VehicleRecord[];
+  orders: ReliefOrderRecord[];
+  tileUrl: string;
   weatherRecords: WeatherRecordItem[];
   thresholds: WeatherThresholds | null;
   onRefresh: () => Promise<void>;
@@ -33,6 +39,9 @@ export function DisastersWeatherView({
   disasters,
   affectedAreas,
   warehouses,
+  vehicles,
+  orders,
+  tileUrl,
   weatherRecords,
   thresholds,
   onRefresh,
@@ -258,6 +267,22 @@ export function DisastersWeatherView({
               </div>
             </div>
 
+            <CoordinatePickerControl
+              entityLabel="Disaster Epicenter"
+              lat={dLat}
+              lon={dLon}
+              onPick={(la, lo) => {
+                setDLat(la);
+                setDLon(lo);
+              }}
+              disasters={disasters}
+              affectedAreas={affectedAreas}
+              warehouses={warehouses}
+              vehicles={vehicles}
+              orders={orders}
+              tileUrl={tileUrl}
+            />
+
             <button
               type="submit"
               disabled={busy}
@@ -348,6 +373,22 @@ export function DisastersWeatherView({
                 />
               </div>
             </div>
+
+            <CoordinatePickerControl
+              entityLabel="Affected Village"
+              lat={aLat}
+              lon={aLon}
+              onPick={(la, lo) => {
+                setALat(la);
+                setALon(lo);
+              }}
+              disasters={disasters}
+              affectedAreas={affectedAreas}
+              warehouses={warehouses}
+              vehicles={vehicles}
+              orders={orders}
+              tileUrl={tileUrl}
+            />
 
             <button
               type="submit"

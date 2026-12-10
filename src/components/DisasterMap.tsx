@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Circle, MapContainer, Marker, Polyline, Popup, TileLayer } from 'react-leaflet';
+import { Circle, MapContainer, Marker, Polyline, Popup, TileLayer, useMapEvents } from 'react-leaflet';
 import type {
   AffectedAreaRecord,
   DisasterEventRecord,
@@ -36,6 +36,21 @@ export interface PreviewRouteOverlay {
   label: string;
 }
 
+export interface PickedCoordinates {
+  lat: number;
+  lon: number;
+  label?: string;
+}
+
+function MapClickCatcher({ onPick }: { onPick: (lat: number, lon: number) => void }) {
+  useMapEvents({
+    click(e) {
+      onPick(Number(e.latlng.lat.toFixed(5)), Number(e.latlng.lng.toFixed(5)));
+    },
+  });
+  return null;
+}
+
 interface DisasterMapProps {
   disasters: DisasterEventRecord[];
   affectedAreas: AffectedAreaRecord[];
@@ -45,6 +60,8 @@ interface DisasterMapProps {
   tileUrl?: string;
   heightClass?: string;
   previewRoute?: PreviewRouteOverlay | null;
+  onPickCoordinates?: (lat: number, lon: number) => void;
+  pickedCoordinates?: PickedCoordinates | null;
 }
 
 export function DisasterMap({
@@ -56,6 +73,8 @@ export function DisasterMap({
   tileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
   heightClass = 'h-[460px]',
   previewRoute = null,
+  onPickCoordinates,
+  pickedCoordinates = null,
 }: DisasterMapProps) {
   const [showDisasters, setShowDisasters] = useState(true);
   const [showAreas, setShowAreas] = useState(true);
@@ -78,6 +97,7 @@ export function DisasterMap({
       warehouse: makeMarkerIcon('#0284c7', 'Depot', 'square'),
       vehicleAvailable: makeMarkerIcon('#16a34a', 'Unit', 'circle'),
       vehicleBusy: makeMarkerIcon('#0f172a', 'Active', 'circle'),
+      pickedPin: makeMarkerIcon('#0f172a', 'Selected', 'triangle'),
     }),
     [],
   );
@@ -113,13 +133,14 @@ export function DisasterMap({
         </span>
       </div>
 
-      <div className={`relative w-full ${heightClass}`}>
+      <div className={`relative w-full ${heightClass} ${onPickCoordinates ? 'cursor-crosshair' : ''}`}>
         <MapContainer center={center} zoom={9} scrollWheelZoom className="h-full w-full">
           <TileLayer
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
             url={tileUrl}
             maxZoom={19}
           />
+          {onPickCoordinates && <MapClickCatcher onPick={onPickCoordinates} />}
 
           {showDisasters &&
             disasters.map((d) => (
@@ -256,6 +277,19 @@ export function DisasterMap({
                 <div className="text-xs font-medium text-slate-900">{previewRoute.label}</div>
               </Popup>
             </Polyline>
+          )}
+
+          {pickedCoordinates && (
+            <Marker position={[pickedCoordinates.lat, pickedCoordinates.lon]} icon={icons.pickedPin}>
+              <Popup>
+                <div className="text-xs space-y-1">
+                  <p className="font-semibold text-slate-900">{pickedCoordinates.label || 'Picked Coordinates'}</p>
+                  <p className="font-mono text-slate-600 tabular-nums">
+                    {pickedCoordinates.lat.toFixed(5)}, {pickedCoordinates.lon.toFixed(5)}
+                  </p>
+                </div>
+              </Popup>
+            </Marker>
           )}
         </MapContainer>
       </div>

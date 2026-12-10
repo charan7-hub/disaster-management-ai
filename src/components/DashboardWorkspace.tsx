@@ -293,6 +293,7 @@ export function DashboardWorkspace({ currentUser, onLogout }: DashboardWorkspace
               executions={executions}
               tileUrl={tileUrl}
               onNavigate={(t) => setActiveTab(t as NavTabId)}
+              onRefresh={refreshAll}
             />
           )}
 
@@ -302,6 +303,9 @@ export function DashboardWorkspace({ currentUser, onLogout }: DashboardWorkspace
               disasters={disasters}
               affectedAreas={affectedAreas}
               warehouses={warehouses}
+              vehicles={vehicles}
+              orders={orders}
+              tileUrl={tileUrl}
               weatherRecords={weatherRecords}
               thresholds={thresholds}
               onRefresh={refreshAll}
@@ -313,9 +317,11 @@ export function DashboardWorkspace({ currentUser, onLogout }: DashboardWorkspace
               mode={activeTab}
               disasters={disasters}
               affectedAreas={affectedAreas}
+              warehouses={warehouses}
               requests={requests}
               orders={orders}
               vehicles={vehicles}
+              tileUrl={tileUrl}
               onRefresh={refreshAll}
             />
           )}
@@ -323,8 +329,13 @@ export function DashboardWorkspace({ currentUser, onLogout }: DashboardWorkspace
           {(activeTab === 'warehouses' || activeTab === 'inventory') && (
             <WarehousesInventoryView
               mode={activeTab}
+              disasters={disasters}
+              affectedAreas={affectedAreas}
               warehouses={warehouses}
               inventory={inventory}
+              vehicles={vehicles}
+              orders={orders}
+              tileUrl={tileUrl}
               onRefresh={refreshAll}
             />
           )}

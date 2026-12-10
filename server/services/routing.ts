@@ -256,3 +256,90 @@ export async function calculateOsrmRoutes(params: {
     };
   }
 }
+
+export function advanceAlongLineString(params: {
+  coordinates: [number, number][];
+  currentLat: number;
+  currentLon: number;
+  fractionPerStep?: number;
+}): {
+  nextLatitude: number;
+  nextLongitude: number;
+  waypointIndex: number;
+  totalWaypoints: number;
+  progressPct: number;
+  reachedDestination: boolean;
+} {
+  const raw = params.coordinates;
+  if (raw.length === 0) {
+    return {
+      nextLatitude: params.currentLat,
+      nextLongitude: params.currentLon,
+      waypointIndex: 0,
+      totalWaypoints: 0,
+      progressPct: 0,
+      reachedDestination: false,
+    };
+  }
+  if (raw.length === 1) {
+    return {
+      nextLatitude: Number(raw[0][1].toFixed(5)),
+      nextLongitude: Number(raw[0][0].toFixed(5)),
+      waypointIndex: 0,
+      totalWaypoints: 1,
+      progressPct: 100,
+      reachedDestination: true,
+    };
+  }
+
+  // Ensure smooth progression even when route has few vertices (e.g. demo or fallback corridors)
+  let dense: [number, number][] = raw;
+  if (raw.length < 12) {
+    const expanded: [number, number][] = [];
+    const subdivisions = Math.max(2, Math.ceil(12 / (raw.length - 1)));
+    for (let i = 0; i < raw.length - 1; i++) {
+      const [lonA, latA] = raw[i];
+      const [lonB, latB] = raw[i + 1];
+      for (let s = 0; s < subdivisions; s++) {
+        const t = s / subdivisions;
+        expanded.push([lonA + (lonB - lonA) * t, latA + (latB - latA) * t]);
+      }
+    }
+    expanded.push(raw[raw.length - 1]);
+    dense = expanded;
+  }
+
+  let closestIdx = 0;
+  let closestDist = Infinity;
+  for (let i = 0; i < dense.length; i++) {
+    const [lon, lat] = dense[i];
+    const d = haversineDistanceKm(params.currentLat, params.currentLon, lat, lon);
+    if (d < closestDist) {
+      closestDist = d;
+      closestIdx = i;
+    }
+  }
+
+  const maxIdx = dense.length - 1;
+  const fraction = params.fractionPerStep ?? 0.16;
+  const step = Math.max(1, Math.ceil(maxIdx * fraction));
+
+  // If the vehicle hasn't joined the route corridor yet and is closest to the start, snap to start first
+  let nextIdx: number;
+  if (closestIdx === 0 && closestDist > 0.35) {
+    nextIdx = 0;
+  } else {
+    nextIdx = Math.min(maxIdx, closestIdx + step);
+  }
+
+  const [nextLon, nextLat] = dense[nextIdx];
+  return {
+    nextLatitude: Number(nextLat.toFixed(5)),
+    nextLongitude: Number(nextLon.toFixed(5)),
+    waypointIndex: nextIdx,
+    totalWaypoints: dense.length,
+    progressPct: Math.round((nextIdx / maxIdx) * 100),
+    reachedDestination: nextIdx >= maxIdx,
+  };
+}
+

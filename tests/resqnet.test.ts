@@ -7,7 +7,7 @@ import { createApp } from '../server/app.js';
 import { classifyWeatherRisk } from '../server/services/weather.js';
 import { calculateDeterministicDemand } from '../server/agents/demandAgent.js';
 import { evaluateWarehousesDeterministic } from '../server/agents/inventoryAgent.js';
-import { computeDeterministicRouteRisk } from '../server/services/routing.js';
+import { advanceAlongLineString, computeDeterministicRouteRisk } from '../server/services/routing.js';
 import { DEFAULT_WEATHER_THRESHOLDS } from '../server/store.js';
 
 const testStoreFile = path.join(os.tmpdir(), `resqnet-test-${Date.now()}.json`);
@@ -146,6 +146,18 @@ describe('RESQNET AI End-to-End Platform & Security Tests', () => {
     const demand = calculateDeterministicDemand(1000, 'CRITICAL');
     expect(demand.find((d) => d.supplyName === 'Food Packets')?.quantity).toBe(1800);
     expect(demand.find((d) => d.supplyName === 'Drinking Water')?.quantity).toBe(3600);
+
+    const stepped = advanceAlongLineString({
+      coordinates: [
+        [81.8, 17.0],
+        [81.78, 17.01],
+        [81.75, 17.02],
+      ],
+      currentLat: 17.0,
+      currentLon: 81.8,
+    });
+    expect(stepped.progressPct).toBeGreaterThan(0);
+    expect(stepped.nextLatitude).toBeGreaterThan(17.0);
 
     const risk = computeDeterministicRouteRisk({
       distanceKm: 15,
@@ -360,12 +372,25 @@ describe('RESQNET AI End-to-End Platform & Security Tests', () => {
     expect(transitRes.status).toBe(200);
     expect(transitRes.body.order.status).toBe('IN_TRANSIT');
 
+    const stepRes = await request(app)
+      .post(`/api/orders/${orderId}/transit-step`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(stepRes.status).toBe(200);
+    expect(stepRes.body.label).toBe('DEMO SIMULATION');
+    expect(stepRes.body.vehicle.isSimulated).toBe(true);
+    expect(stepRes.body.totalWaypoints).toBeGreaterThan(2);
+
     const deliveredRes = await request(app)
       .patch(`/api/orders/${orderId}/status`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ status: 'DELIVERED' });
     expect(deliveredRes.status).toBe(200);
     expect(deliveredRes.body.order.status).toBe('DELIVERED');
+
+    const stepAfterDelivered = await request(app)
+      .post(`/api/orders/${orderId}/transit-step`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(stepAfterDelivered.status).toBe(400);
 
     // Verify agent logs persisted in database
     const logsRes = await request(app)

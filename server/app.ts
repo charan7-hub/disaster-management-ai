@@ -17,7 +17,7 @@ import {
   type AuthenticatedRequest,
 } from './security.js';
 import { fetchOpenMeteoWeather } from './services/weather.js';
-import { calculateOsrmRoutes } from './services/routing.js';
+import { advanceAlongLineString, calculateOsrmRoutes } from './services/routing.js';
 import { isGeminiConfigured } from './services/gemini.js';
 import { isTiDbConfigured } from './prisma.js';
 import { runWeatherAndDisasterAgent } from './agents/weatherAgent.js';
@@ -730,9 +730,21 @@ export function createApp(): Express {
 
       let nextLat = target.currentLatitude + (Math.random() - 0.5) * 0.015;
       let nextLon = target.currentLongitude + (Math.random() - 0.5) * 0.015;
+      let progressPct: number | undefined;
+      let reachedDestination = false;
 
-      // Move 25% closer toward destination if assigned to an order
-      if (activeOrder?.destinationArea) {
+      const activeCoords = activeOrder?.routes[0]?.routeGeometry.coordinates;
+      if (activeCoords && activeCoords.length >= 2) {
+        const stepped = advanceAlongLineString({
+          coordinates: activeCoords,
+          currentLat: target.currentLatitude,
+          currentLon: target.currentLongitude,
+        });
+        nextLat = stepped.nextLatitude;
+        nextLon = stepped.nextLongitude;
+        progressPct = stepped.progressPct;
+        reachedDestination = stepped.reachedDestination;
+      } else if (activeOrder?.destinationArea) {
         nextLat = target.currentLatitude + (activeOrder.destinationArea.latitude - target.currentLatitude) * 0.28;
         nextLon = target.currentLongitude + (activeOrder.destinationArea.longitude - target.currentLongitude) * 0.28;
       }
@@ -745,6 +757,8 @@ export function createApp(): Express {
 
       res.json({
         vehicle: updated,
+        progressPct,
+        reachedDestination,
         label: 'DEMO SIMULATION',
       });
     },
@@ -920,6 +934,67 @@ export function createApp(): Express {
       } catch (err) {
         res.status(400).json({ error: err instanceof Error ? err.message : 'Order transition failed.' });
       }
+    },
+  );
+
+  app.post(
+    '/api/orders/:id/transit-step',
+    requireAuth,
+    requireRole(['ADMIN', 'DISASTER_COORDINATOR', 'FLEET_MANAGER']),
+    async (req: AuthenticatedRequest, res: Response) => {
+      const orders = await db.listReliefOrders();
+      const order = orders.find((o) => o.id === String(req.params.id));
+      if (!order) {
+        res.status(404).json({ error: 'Relief order not found.' });
+        return;
+      }
+      if (order.status !== 'IN_TRANSIT') {
+        res.status(400).json({ error: 'Order must be IN_TRANSIT to step convoy along route waypoints.' });
+        return;
+      }
+      if (!order.vehicleId || !order.vehicle) {
+        res.status(400).json({ error: 'No vehicle is assigned to this order.' });
+        return;
+      }
+
+      const route = order.routes[0];
+      const coords =
+        route && route.routeGeometry.coordinates.length >= 2
+          ? route.routeGeometry.coordinates
+          : order.warehouse && order.destinationArea
+            ? ([
+                [order.warehouse.longitude, order.warehouse.latitude],
+                [order.destinationArea.longitude, order.destinationArea.latitude],
+              ] as [number, number][])
+            : [];
+
+      if (coords.length < 2) {
+        res.status(400).json({ error: 'Order does not have route coordinates to replay.' });
+        return;
+      }
+
+      const stepped = advanceAlongLineString({
+        coordinates: coords,
+        currentLat: order.vehicle.currentLatitude,
+        currentLon: order.vehicle.currentLongitude,
+      });
+
+      const vehicle = await db.updateVehicle(order.vehicleId, {
+        currentLatitude: stepped.nextLatitude,
+        currentLongitude: stepped.nextLongitude,
+        isSimulated: true,
+      });
+
+      res.json({
+        orderId: order.id,
+        vehicle,
+        progressPct: stepped.progressPct,
+        waypointIndex: stepped.waypointIndex,
+        totalWaypoints: stepped.totalWaypoints,
+        reachedDestination: stepped.reachedDestination,
+        isEstimatedRoute: route?.isEstimated ?? true,
+        label: 'DEMO SIMULATION',
+      });
     },
   );
 

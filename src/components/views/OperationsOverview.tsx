@@ -1,4 +1,6 @@
-import { AlertTriangle, ArrowRight, CheckCircle2, MapPin, Package, ShieldAlert, Truck } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { AlertTriangle, ArrowRight, CheckCircle2, Package, Pause, Play, ShieldAlert, Truck } from 'lucide-react';
+import { api } from '../../lib/api';
 import { DisasterMap } from '../DisasterMap';
 import type {
   AffectedAreaRecord,
@@ -22,6 +24,7 @@ interface OperationsOverviewProps {
   executions: AgentExecutionRecord[];
   tileUrl: string;
   onNavigate: (tab: string) => void;
+  onRefresh: () => Promise<void>;
 }
 
 export function OperationsOverview({
@@ -35,7 +38,12 @@ export function OperationsOverview({
   executions,
   tileUrl,
   onNavigate,
+  onRefresh,
 }: OperationsOverviewProps) {
+  const [replayOrderId, setReplayOrderId] = useState<string | null>(null);
+  const [stepProgress, setStepProgress] = useState<Record<string, { progressPct: number; reachedDestination: boolean }>>({});
+  const [stepBusyId, setStepBusyId] = useState<string | null>(null);
+
   const kpis = [
     { label: 'Active Disasters', value: summary?.activeDisasters ?? 0, tone: 'text-red-700' },
     { label: 'Affected Villages', value: summary?.affectedVillages ?? 0, tone: 'text-orange-700' },
@@ -49,6 +57,39 @@ export function OperationsOverview({
 
   const pendingApprovals = orders.filter((o) => o.status === 'AWAITING_APPROVAL');
   const openRequests = requests.filter((r) => r.status === 'PENDING' || r.status === 'ANALYSING');
+  const inTransitOrders = orders.filter((o) => o.status === 'IN_TRANSIT' && o.vehicle);
+
+  const handleStepConvoy = useCallback(
+    async (orderId: string) => {
+      try {
+        const res = await api.stepOrderTransit(orderId);
+        setStepProgress((prev) => ({
+          ...prev,
+          [orderId]: { progressPct: res.progressPct, reachedDestination: res.reachedDestination },
+        }));
+        if (res.reachedDestination) {
+          setReplayOrderId((curr) => (curr === orderId ? null : curr));
+        }
+        await onRefresh();
+      } catch {
+        setReplayOrderId(null);
+      }
+    },
+    [onRefresh],
+  );
+
+  useEffect(() => {
+    if (!replayOrderId) return;
+    const found = inTransitOrders.find((o) => o.id === replayOrderId);
+    if (!found) {
+      setReplayOrderId(null);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      void handleStepConvoy(replayOrderId);
+    }, 1500);
+    return () => window.clearInterval(timer);
+  }, [handleStepConvoy, inTransitOrders, replayOrderId]);
 
   return (
     <div className="space-y-6">
@@ -94,6 +135,69 @@ export function OperationsOverview({
           tileUrl={tileUrl}
           heightClass="h-[460px]"
         />
+
+        {inTransitOrders.length > 0 && (
+          <div className="rounded-xl border border-slate-200 bg-white px-5 py-3.5 space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-slate-900">
+                Active Convoy Route Replay ({inTransitOrders.length} in transit)
+              </span>
+              <span className="font-mono text-[11px] text-amber-700">DEMO SIMULATION · OSRM Waypoints</span>
+            </div>
+            <div className="divide-y divide-slate-100">
+              {inTransitOrders.map((o) => {
+                const prog = stepProgress[o.id];
+                const isPlaying = replayOrderId === o.id;
+                return (
+                  <div key={o.id} className="flex flex-wrap items-center justify-between gap-3 py-2 text-xs">
+                    <div className="min-w-0">
+                      <span className="font-mono font-semibold text-slate-900">{o.vehicle?.registrationNumber}</span>
+                      <span className="mx-2 text-slate-300">·</span>
+                      <span className="text-slate-700">
+                        {o.warehouse?.name} → {o.destinationArea?.areaName}
+                      </span>
+                      {prog && (
+                        <>
+                          <span className="mx-2 text-slate-300">·</span>
+                          <span className="font-mono text-sky-700 tabular-nums">
+                            {prog.progressPct}%{prog.reachedDestination ? ' (Arrived)' : ''}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={stepBusyId === o.id}
+                        onClick={async () => {
+                          setStepBusyId(o.id);
+                          await handleStepConvoy(o.id);
+                          setStepBusyId(null);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-800 hover:bg-slate-50 whitespace-nowrap"
+                      >
+                        <Play className="h-3 w-3" />
+                        Step Convoy
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setReplayOrderId((curr) => (curr === o.id ? null : o.id))}
+                        className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
+                          isPlaying
+                            ? 'border-amber-400 bg-amber-50 text-amber-900'
+                            : 'border-sky-700 bg-sky-700 text-white hover:bg-sky-800'
+                        }`}
+                      >
+                        {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                        {isPlaying ? 'Pause Replay' : 'Play Replay'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Action Queues */}

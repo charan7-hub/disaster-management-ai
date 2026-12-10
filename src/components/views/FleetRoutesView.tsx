@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Compass, LocateFixed, Play, Plus, Truck } from 'lucide-react';
 import { api } from '../../lib/api';
+import { CoordinatePickerControl } from '../CoordinatePickerControl';
 import { DisasterMap, type PreviewRouteOverlay } from '../DisasterMap';
 import type {
   AffectedAreaRecord,
@@ -217,6 +218,23 @@ export function FleetRoutesView({
               className="rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm"
             />
           </div>
+
+          <CoordinatePickerControl
+            entityLabel="Vehicle Position"
+            lat={lat}
+            lon={lon}
+            onPick={(la, lo) => {
+              setLat(la);
+              setLon(lo);
+            }}
+            disasters={disasters}
+            affectedAreas={affectedAreas}
+            warehouses={warehouses}
+            vehicles={vehicles}
+            orders={orders}
+            tileUrl={tileUrl}
+          />
+
           <button
             type="submit"
             disabled={busy}

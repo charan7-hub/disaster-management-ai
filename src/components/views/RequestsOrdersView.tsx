@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from 'react';
-import { Check, Cpu, Plus, Truck, X } from 'lucide-react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Check, Cpu, Map as MapIcon, Pause, Play, Plus, Truck, X } from 'lucide-react';
 import { api } from '../../lib/api';
+import { DisasterMap } from '../DisasterMap';
 import type {
   AffectedAreaRecord,
   DisasterEventRecord,
@@ -10,15 +11,18 @@ import type {
   ReliefRequestRecord,
   RequestedSupplyItem,
   VehicleRecord,
+  WarehouseRecord,
 } from '../../types/resqnet';
 
 interface RequestsOrdersViewProps {
   mode: 'requests' | 'orders';
   disasters: DisasterEventRecord[];
   affectedAreas: AffectedAreaRecord[];
+  warehouses: WarehouseRecord[];
   requests: ReliefRequestRecord[];
   orders: ReliefOrderRecord[];
   vehicles: VehicleRecord[];
+  tileUrl: string;
   onRefresh: () => Promise<void>;
 }
 
@@ -33,15 +37,24 @@ export function RequestsOrdersView({
   mode,
   disasters,
   affectedAreas,
+  warehouses,
   requests,
   orders,
   vehicles,
+  tileUrl,
   onRefresh,
 }: RequestsOrdersViewProps) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [priorityFilter, setPriorityFilter] = useState<'ALL' | PriorityLevel>('ALL');
+
+  // Live route replay state
+  const [replayOrderId, setReplayOrderId] = useState<string | null>(null);
+  const [showReplayMap, setShowReplayMap] = useState(true);
+  const [transitProgress, setTransitProgress] = useState<
+    Record<string, { progressPct: number; reachedDestination: boolean; waypointIndex: number; totalWaypoints: number }>
+  >({});
 
   // New Request form
   const [disasterId, setDisasterId] = useState(disasters[0]?.id || '');
@@ -62,6 +75,50 @@ export function RequestsOrdersView({
 
   // Selected vehicle per order
   const [selectedVehicles, setSelectedVehicles] = useState<Record<string, string>>({});
+
+  const stepTransitOrder = useCallback(
+    async (orderId: string) => {
+      setError(null);
+      try {
+        const res = await api.stepOrderTransit(orderId);
+        setTransitProgress((prev) => ({
+          ...prev,
+          [orderId]: {
+            progressPct: res.progressPct,
+            reachedDestination: res.reachedDestination,
+            waypointIndex: res.waypointIndex,
+            totalWaypoints: res.totalWaypoints,
+          },
+        }));
+        setFeedback(
+          `${res.label}: ${res.vehicle.registrationNumber} stepped to waypoint ${res.waypointIndex + 1}/${res.totalWaypoints} (${res.progressPct}%)${
+            res.reachedDestination ? ' — Arrived at destination!' : ''
+          }`,
+        );
+        if (res.reachedDestination) {
+          setReplayOrderId((curr) => (curr === orderId ? null : curr));
+        }
+        await onRefresh();
+      } catch (err) {
+        setReplayOrderId(null);
+        setError(err instanceof Error ? err.message : 'Transit step failed.');
+      }
+    },
+    [onRefresh],
+  );
+
+  useEffect(() => {
+    if (mode !== 'orders' || !replayOrderId) return;
+    const activeOrder = orders.find((o) => o.id === replayOrderId);
+    if (!activeOrder || activeOrder.status !== 'IN_TRANSIT') {
+      setReplayOrderId(null);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      void stepTransitOrder(replayOrderId);
+    }, 1500);
+    return () => window.clearInterval(timer);
+  }, [mode, orders, replayOrderId, stepTransitOrder]);
 
   async function handleCreateRequest(e: FormEvent) {
     e.preventDefault();
@@ -387,15 +444,39 @@ export function RequestsOrdersView({
         </div>
       )}
 
-      <div className="rounded-xl border border-slate-200 bg-white p-5">
-        <h2 className="font-display text-base font-semibold text-slate-900">
-          Human-in-the-Loop Relief Order Workflow ({orders.length})
-        </h2>
-        <p className="mt-1 text-xs text-slate-500">
-          Enforced progression: Awaiting Approval → Approved → Inventory Reserved (Atomic TX) → Vehicle Assigned → In
-          Transit → Delivered.
-        </p>
+      <div className="rounded-xl border border-slate-200 bg-white p-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-display text-base font-semibold text-slate-900">
+            Human-in-the-Loop Relief Order Workflow ({orders.length})
+          </h2>
+          <p className="mt-1 text-xs text-slate-500">
+            Enforced progression: Awaiting Approval → Approved → Inventory Reserved (Atomic TX) → Vehicle Assigned → In
+            Transit → Delivered.
+          </p>
+        </div>
+        {orders.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setShowReplayMap((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+          >
+            <MapIcon className="h-3.5 w-3.5 text-sky-700" />
+            {showReplayMap ? 'Hide Route Map' : 'Show Live Route Map'}
+          </button>
+        )}
       </div>
+
+      {showReplayMap && orders.length > 0 && (
+        <DisasterMap
+          disasters={disasters}
+          affectedAreas={affectedAreas}
+          warehouses={warehouses}
+          vehicles={vehicles}
+          orders={orders}
+          tileUrl={tileUrl}
+          heightClass="h-[340px]"
+        />
+      )}
 
       <div className="space-y-4">
         {orders.length === 0 ? (
@@ -523,20 +604,62 @@ export function RequestsOrdersView({
                     )}
 
                     {order.status === 'IN_TRANSIT' && (
-                      <button
-                        type="button"
-                        disabled={busyId === order.id}
-                        onClick={() =>
-                          runOrderAction(
-                            order.id,
-                            () => api.transitionOrder(order.id, 'DELIVERED' as OrderStatus),
-                            `Order ${order.id} marked DELIVERED.`,
-                          )
-                        }
-                        className="rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
-                      >
-                        Mark Delivered
-                      </button>
+                      <>
+                        {order.vehicle && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busyId === order.id}
+                              onClick={async () => {
+                                setBusyId(order.id);
+                                await stepTransitOrder(order.id);
+                                setBusyId(null);
+                              }}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3 py-2 text-xs font-semibold text-sky-900 hover:bg-sky-100 disabled:opacity-60 whitespace-nowrap"
+                            >
+                              <Play className="h-3 w-3" />
+                              Step Convoy (DEMO)
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setReplayOrderId((curr) => (curr === order.id ? null : order.id))
+                              }
+                              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold whitespace-nowrap ${
+                                replayOrderId === order.id
+                                  ? 'border-amber-400 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                                  : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
+                              }`}
+                            >
+                              {replayOrderId === order.id ? (
+                                <>
+                                  <Pause className="h-3 w-3" />
+                                  Pause Replay
+                                </>
+                              ) : (
+                                <>
+                                  <Play className="h-3 w-3" />
+                                  Auto-Replay Route
+                                </>
+                              )}
+                            </button>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          disabled={busyId === order.id}
+                          onClick={() =>
+                            runOrderAction(
+                              order.id,
+                              () => api.transitionOrder(order.id, 'DELIVERED' as OrderStatus),
+                              `Order ${order.id} marked DELIVERED.`,
+                            )
+                          }
+                          className="rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+                        >
+                          Mark Delivered
+                        </button>
+                      </>
                     )}
 
                     {!isTerminal && (
@@ -584,8 +707,12 @@ export function RequestsOrdersView({
                       <p className="mt-1 text-slate-500">No route attached.</p>
                     )}
                     {order.vehicle && (
-                      <p className="mt-0.5 font-mono text-slate-600">
-                        Vehicle: {order.vehicle.registrationNumber} ({order.vehicle.driverName})
+                      <p className="mt-0.5 font-mono text-slate-600 tabular-nums">
+                        Vehicle: {order.vehicle.registrationNumber} ({order.vehicle.driverName}) ·{' '}
+                        {order.vehicle.currentLatitude.toFixed(4)}, {order.vehicle.currentLongitude.toFixed(4)}
+                        {transitProgress[order.id]
+                          ? ` · DEMO SIMULATION ${transitProgress[order.id].progressPct}% along route`
+                          : ''}
                       </p>
                     )}
                   </div>

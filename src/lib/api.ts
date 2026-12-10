@@ -342,6 +342,20 @@ export const api = {
       body: JSON.stringify({ status }),
     }),
 
+  stepOrderTransit: (id: string) =>
+    request<{
+      orderId: string;
+      vehicle: VehicleRecord;
+      progressPct: number;
+      waypointIndex: number;
+      totalWaypoints: number;
+      reachedDestination: boolean;
+      isEstimatedRoute: boolean;
+      label: string;
+    }>(`/api/orders/${id}/transit-step`, {
+      method: 'POST',
+    }),
+
   agentExecutions: () => request<{ executions: AgentExecutionRecord[] }>('/api/agents/executions'),
 
   runWeatherAgent: (disasterId: string, areaId: string) =>

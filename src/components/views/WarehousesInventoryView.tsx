@@ -1,19 +1,37 @@
 import { useState, type FormEvent } from 'react';
 import { AlertTriangle, Minus, Package, Plus, Warehouse } from 'lucide-react';
 import { api } from '../../lib/api';
-import type { InventoryRecord, WarehouseRecord } from '../../types/resqnet';
+import { CoordinatePickerControl } from '../CoordinatePickerControl';
+import type {
+  AffectedAreaRecord,
+  DisasterEventRecord,
+  InventoryRecord,
+  ReliefOrderRecord,
+  VehicleRecord,
+  WarehouseRecord,
+} from '../../types/resqnet';
 
 interface WarehousesInventoryViewProps {
   mode: 'warehouses' | 'inventory';
+  disasters: DisasterEventRecord[];
+  affectedAreas: AffectedAreaRecord[];
   warehouses: WarehouseRecord[];
   inventory: InventoryRecord[];
+  vehicles: VehicleRecord[];
+  orders: ReliefOrderRecord[];
+  tileUrl: string;
   onRefresh: () => Promise<void>;
 }
 
 export function WarehousesInventoryView({
   mode,
+  disasters,
+  affectedAreas,
   warehouses,
   inventory,
+  vehicles,
+  orders,
+  tileUrl,
   onRefresh,
 }: WarehousesInventoryViewProps) {
   const [busy, setBusy] = useState(false);
@@ -187,6 +205,22 @@ export function WarehousesInventoryView({
                 />
               </div>
             </div>
+
+            <CoordinatePickerControl
+              entityLabel="Warehouse Depot"
+              lat={whLat}
+              lon={whLon}
+              onPick={(la, lo) => {
+                setWhLat(la);
+                setWhLon(lo);
+              }}
+              disasters={disasters}
+              affectedAreas={affectedAreas}
+              warehouses={warehouses}
+              vehicles={vehicles}
+              orders={orders}
+              tileUrl={tileUrl}
+            />
 
             <button
               type="submit"
