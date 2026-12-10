@@ -1,0 +1,6 @@
+{
+  "name": "RESQNET AI",
+  "description": "Every Supply. Every Route. Every Life Matters. AI-powered autonomous emergency response and supply chain logistics platform.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
